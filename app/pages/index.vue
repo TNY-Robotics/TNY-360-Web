@@ -6,12 +6,13 @@
             <div class="grid grid-cols-2 grid-rows-2 gap-8 h-fit w-full justify-center items-center">
                 <BigButton class="show-up delay-200" href="/teleop" label="Play with my TNY-360" icon="lucide:gamepad-2" />
                 <BigButton class="show-up delay-400" href="/animator" label="Animate my TNY-360" icon="lucide:play" disabled color="neutral" />
-                <BigButton class="show-up delay-600" href="/coder" label="Program my TNY-360" icon="lucide:square-terminal" />
+                <BigButton class="show-up delay-600" href="/coder" label="Program my TNY-360" icon="lucide:square-terminal" disabled color="neutral" />
                 <BigButton class="show-up delay-800" href="/dash" label="View Control Panel" icon="lucide:gauge" />
             </div>
         </div>
         <div class="flex w-full justify-between">
             <UButton variant="soft" label="Diagnostic Mode" icon="lucide:wrench" @click="onDiagModeClicked" />
+            <UButton variant="soft" label="See Errors" icon="lucide:bug" href="/errors" />
         </div>
     </div>
     <UModal v-model:open="calibrationPopupOpen" title="Not Calibrated">
@@ -19,7 +20,7 @@
             <div class="space-y-4">
                 <div class="space-y-1">
                     <p> We detected that your robot is not yet calibrated. </p>
-                    <p> Without calibration, your TNY-360 won't have position feedback, automatic misalignment correction, and may not walk and move properly. </p>
+                    <p> Without calibration, your TNY-360 may not have a correct position feedback, joint centering, and may not walk / move properly. </p>
                 </div>
                 <p> Do you want to calibrate your robot now? </p>
             </div>
@@ -66,8 +67,7 @@
 </template>
 
 <script lang="ts" setup>
-import type { TNY360 } from '@tny-robotics/sdk';
-import { MotorCalibrationState, MotorId } from '@tny-robotics/sdk';
+import { JointCalibration_CalibrationStateFlag, type TNY360 } from '@tny-robotics/sdk';
 
 const robot = useTNY360();
 const router = useRouter();
@@ -75,7 +75,9 @@ const router = useRouter();
 const calibrationPopupOpen = ref(false);
 
 async function checkForDiagnosticMode(tny: TNY360) {
+    console.log('Checking for diagnostic mode...');
     const diagEnabled = await tny.diagnostic.isEnabled();
+    console.log(`Diagnostic mode enabled: ${diagEnabled}`);
     if (diagEnabled) {
         router.replace('diagnostic');
         return true;
@@ -84,21 +86,26 @@ async function checkForDiagnosticMode(tny: TNY360) {
 }
 
 async function checkForCalibration(tny: TNY360) {
-    const promises = Array.from({ length: 12 }, (_, i) => tny.motor.getCalibrationState(i as MotorId));
-    const calibStates = await Promise.all(promises);
-    const hasUncalibrated = calibStates.some(state => state !== MotorCalibrationState.Calibrated);
-    console.groupEnd();
-    if (hasUncalibrated) {
-        calibrationPopupOpen.value = true;
-        return true;
+    const NB_JOINTS = 14;
+    const jointCalibrationStates = Array(NB_JOINTS).fill(undefined) as any[];
+    console.group('Checking for calibration...');
+    for (let i = 0; i < NB_JOINTS; i++) {
+        const state = await tny.joint.getCalibrationState(i);
+        jointCalibrationStates[i] = state.flag === JointCalibration_CalibrationStateFlag.CALIBRATED;
+        console.log(`Joint ${i}: ${state.flag === JointCalibration_CalibrationStateFlag.CALIBRATED ? 'Calibrated' : 'Not Calibrated'}`);
     }
-    return false;
+    const hasUncalibratedJoints = jointCalibrationStates.some((state) => !state);
+    console.log(`Has uncalibrated joints: ${hasUncalibratedJoints}`);
+    console.groupEnd();
+    if (hasUncalibratedJoints) calibrationPopupOpen.value = true;
+    return hasUncalibratedJoints;
 }
 
 async function checkForErrors(tny: TNY360) {
     return new Promise<boolean>(async (resolve) => {
+        console.log('Checking for errors...');
         const nb_errors = await tny.error.getErrorCount();
-        console.groupEnd();
+        console.log(`Number of errors: ${nb_errors}`);
         if (nb_errors > 0) {
             errorsPopupOpen.value = true;
             errorsPopupClosedCallback = () => {
@@ -155,7 +162,6 @@ onMounted(async () => {
     if (await checkForDiagnosticMode(robot.value)) return;
     if (await checkForCalibration(robot.value)) return;
 });
-
 </script>
 
 <style></style>

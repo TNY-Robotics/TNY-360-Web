@@ -1,7 +1,7 @@
 <template>
     <div class="w-full text-sm font-mono">
         <span class="text-slate-700 dark:text-slate-300 font-mono">
-            [{{ formatTimestamp(props.line.timestamp_ms) }}]
+            [{{ formatTimestamp(props.line.timestampMs) }}]
         </span>
         <span :class="`text-${getLogLevelColor(props.line.level)}-500 font-mono`">
             [{{ getLogLevelText(props.line.level) }}]
@@ -20,31 +20,30 @@
 </template>
 
 <script lang="ts" setup>
-import type { LogLine } from '@tny-robotics/sdk';
-import { LogLevel } from '@tny-robotics/sdk';
+import { type Log_LineInfo, Log_Level } from '@tny-robotics/sdk';
 
 const props = defineProps<{
-    line: LogLine;
+    line: Log_LineInfo;
 }>();
 
-function getLogLevelColor(level: LogLevel): string {
+function getLogLevelColor(level: Log_Level): string {
     switch (level) {
-        case LogLevel.Info: return 'blue';
-        case LogLevel.Warning: return 'yellow';
-        case LogLevel.Error: return 'red';
-        case LogLevel.Debug: return 'gray';
-        case LogLevel.Success: return 'green';
+        case Log_Level.Info: return 'blue';
+        case Log_Level.Warning: return 'yellow';
+        case Log_Level.Error: return 'red';
+        case Log_Level.Debug: return 'gray';
+        case Log_Level.Success: return 'green';
         default: return 'gray';
     }
 }
 
-function getLogLevelText(level: LogLevel): string {
+function getLogLevelText(level: Log_Level): string {
     switch (level) {
-        case LogLevel.Info: return 'INF';
-        case LogLevel.Warning: return 'WRN';
-        case LogLevel.Error: return 'ERR';
-        case LogLevel.Debug: return 'DBG';
-        case LogLevel.Success: return 'SUC';
+        case Log_Level.Info: return 'INF';
+        case Log_Level.Warning: return 'WRN';
+        case Log_Level.Error: return 'ERR';
+        case Log_Level.Debug: return 'DBG';
+        case Log_Level.Success: return 'SUC';
         default: return '---';
     }
 }

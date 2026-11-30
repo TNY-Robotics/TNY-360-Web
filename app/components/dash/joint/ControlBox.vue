@@ -7,54 +7,49 @@
                     {{ enabled? 'Enabled' : 'Disabled' }}
                 </UButton>
             </div>
-            <UButton icon="lucide:pocket-knife" color="neutral" variant="soft" @click="onAdvancedClicked" />
+            <!-- <UButton icon="lucide:pocket-knife" color="neutral" variant="soft" @click="onAdvancedClicked" /> -->
         </div>
         <div class="flex flex-col space-y-3">
             <div class="flex space-x-8 justify-between items-center">
                 <p> Position </p>
-                <p> {{ targetAngle }}° </p>
+                <p> {{ askedAngle }}° </p>
             </div>
-            <USlider class="w-full" :min="range[0]" :max="range[1]" :step="1" v-model="targetAngle" />
-            <div class="flex justify-between space-x-4 items-center">
+            <USlider class="w-full" :min="range[0]" :max="range[1]" :step="1" v-model="askedAngle" />
+            <div class="flex space-x-4 items-center justify-evenly">
                 <div class="flex flex-col space-y-1">
-                    <p> Model Angle </p>
-                    <span class="bg-slate-200 dark:bg-slate-700 px-1 py-0.5 rounded text-center"> {{ modelAngle }}° </span>
+                    <p> Target Angle </p>
+                    <span class="bg-slate-200 dark:bg-slate-700 px-1 py-0.5 rounded text-center"> {{ targetAngle }}° </span>
                 </div>
                 <div class="flex flex-col space-y-1">
-                    <p> Feedback Angle </p>
-                    <span class="bg-slate-200 dark:bg-slate-700 px-1 py-0.5 rounded text-center"> {{ feedbackAngle }}° </span>
-                </div>
-                <div class="flex flex-col space-y-1">
-                    <p> Predicted Angle </p>
-                    <span class="bg-slate-200 dark:bg-slate-700 px-1 py-0.5 rounded text-center"> {{ predictedAngle }}° </span>
+                    <p> Current Angle </p>
+                    <span class="bg-slate-200 dark:bg-slate-700 px-1 py-0.5 rounded text-center"> {{ currentAngle }}° </span>
                 </div>
             </div>
         </div>
         <div class="flex flex-col space-y-3">
             <div class="flex space-x-8 justify-between items-center">
                 <p> Calibration </p>
-                <UButton class="w-fit h-fit" variant="soft" disabled :color="getCalibColor(calibrationState)" :label="getCalibLabel(calibrationState)"/>
+                <UButton class="w-fit h-fit" variant="soft" disabled :color="getCalibColor(calibrationStateFlag)" :label="getCalibLabel(calibrationStateFlag)"/>
             </div>
-            <div class="flex justify-between items-center">
+            <div class="flex justify-between items-center space-x-4">
                 <UButton class="w-fit h-fit" variant="soft" label="Calibrate" icon="i-lucide-ruler" @click="onCalibrateClicked" />
-                <UButton class="w-fit h-fit" v-if="calibrationState === MotorCalibrationState.Calibrated" variant="soft" color="error" :loading="deleteCalibBtnLoading"
+                <UButton class="w-fit h-fit" v-if="calibrationStateFlag === JointCalibration_CalibrationStateFlag.CALIBRATED" variant="soft" color="error" :loading="deleteCalibBtnLoading"
                     label="Delete Calibration" icon="i-lucide-trash" trailing @click="onDeleteCalibrationClicked" />
             </div>
         </div>
     </div>
-    <DashJointCalibrationModal :index="driverIndex" :name="name" v-model:open="calibrationModalOpen" />
-    <DashJointMotorAdvancedModal :driverIndex="driverIndex" :readerIndex="readerIndex" :name="name" v-model:open="advancedModalOpen" />
+    <DashJointCalibrationModal :jointId="jointId" :name="name" v-model:open="calibrationModalOpen" />
+    <!-- <DashJointMotorAdvancedModal :driverIndex="driverIndex" :readerIndex="readerIndex" :name="name" v-model:open="advancedModalOpen" /> -->
 </template>
 
 <script lang="ts" setup>
-import { MotorCalibrationState } from '@tny-robotics/sdk';
-import { RAD2DEG } from 'three/src/math/MathUtils';
+import { JointCalibration_CalibrationStateFlag } from '@tny-robotics/sdk';
+import { DEG2RAD, RAD2DEG } from 'three/src/math/MathUtils';
 
 const tny = useTNY360();
 
 const props = defineProps<{
-    driverIndex: number;
-    readerIndex: number;
+    jointId: number;
     name: string;
     range: number[];
     shouldUpdate: boolean;
@@ -73,45 +68,44 @@ watch(advancedModalOpen, (newVal) => {
 const enabled = ref(false);
 const enabledLoading = ref(false);
 async function toggleEnabled() {
-    await sendEnabled(props.driverIndex, !enabled.value);
+    await sendEnabled(props.jointId, !enabled.value);
     enabled.value = !enabled.value;
 }
-async function sendEnabled(jointIndex: number, enabled: boolean) {
+async function sendEnabled(jointId: number, enabled: boolean) {
     enabledLoading.value = true;
-    await tny.value?.joint.setEnabled(jointIndex, enabled, true);
+    await tny.value?.joint.setEnabled(jointId, enabled);
     enabledLoading.value = false;
 }
 
-const targetAngle = ref(Math.round(((props.range[0]||0) + (props.range[1]||0)) / 2));
-const modelAngle = ref(0);
-const feedbackAngle = ref(0);
-const predictedAngle = ref(0);
+const askedAngle = ref(Math.round(((props.range[0]||0) + (props.range[1]||0)) / 2));
+const targetAngle = ref(0);
+const currentAngle = ref(0);
 
-const onTargetAngleChangedTimeout = ref<number | null>(null);
-watch(targetAngle, (newAngle) => {
-    if (onTargetAngleChangedTimeout.value !== null) {
-        clearTimeout(onTargetAngleChangedTimeout.value);
+const onAskedAngleChangedTimeout = ref<number | null>(null);
+watch(askedAngle, (newAngle) => {
+    if (onAskedAngleChangedTimeout.value !== null) {
+        clearTimeout(onAskedAngleChangedTimeout.value);
     }
-    onTargetAngleChangedTimeout.value = setTimeout(async () => {
-        await tny.value?.joint.setAngle(props.driverIndex, newAngle * Math.PI / 180, true);
+    onAskedAngleChangedTimeout.value = setTimeout(async () => {
+        await tny.value?.joint.setTargetAngle(props.jointId, DEG2RAD * newAngle);
     }, 100);
 });
 
-const calibrationState = ref<MotorCalibrationState>(MotorCalibrationState.Uncalibrated);
-function getCalibColor(state: MotorCalibrationState) {
+const calibrationStateFlag = ref<JointCalibration_CalibrationStateFlag>(JointCalibration_CalibrationStateFlag.UNCALIBRATED);
+function getCalibColor(state: JointCalibration_CalibrationStateFlag) {
     return ({
-        [MotorCalibrationState.Uncalibrated]: 'error',
-        [MotorCalibrationState.Calibrating]: 'warning',
-        [MotorCalibrationState.Calibrated]: 'success',
-        [MotorCalibrationState.Error]: 'error',
+        [JointCalibration_CalibrationStateFlag.UNCALIBRATED]: 'error',
+        [JointCalibration_CalibrationStateFlag.CALIBRATING]: 'warning',
+        [JointCalibration_CalibrationStateFlag.CALIBRATED]: 'success',
+        [JointCalibration_CalibrationStateFlag.ERROR]: 'error',
     }[state]) as 'error'|'warning'|'success';
 }
-function getCalibLabel(state: MotorCalibrationState) {
+function getCalibLabel(state: JointCalibration_CalibrationStateFlag) {
     return ({
-        [MotorCalibrationState.Uncalibrated]: 'Uncalibrated',
-        [MotorCalibrationState.Calibrating]: 'Calibrating',
-        [MotorCalibrationState.Calibrated]: 'Calibrated',
-        [MotorCalibrationState.Error]: 'Error',
+        [JointCalibration_CalibrationStateFlag.UNCALIBRATED]: 'Uncalibrated',
+        [JointCalibration_CalibrationStateFlag.CALIBRATING]: 'Calibrating',
+        [JointCalibration_CalibrationStateFlag.CALIBRATED]: 'Calibrated',
+        [JointCalibration_CalibrationStateFlag.ERROR]: 'Error',
     }[state]) as string;
 }
 
@@ -124,17 +118,17 @@ const deleteCalibBtnLoading = ref(false);
 async function onDeleteCalibrationClicked() {
     deleteCalibBtnLoading.value = true;
     try {
-        await tny.value?.motor.deleteCalibrationData(props.driverIndex);
+        await tny.value?.joint.deleteCalibrationData(props.jointId);
     } catch (err) {
         console.error("Error deleting calibration data :", err);
     }
     deleteCalibBtnLoading.value = false;
-    calibrationState.value = await tny.value?.motor.getCalibrationState(props.driverIndex) || MotorCalibrationState.Uncalibrated;
+    calibrationStateFlag.value = (await tny.value?.joint.getCalibrationState(props.jointId))?.flag || JointCalibration_CalibrationStateFlag.UNCALIBRATED;
 }
 
 watch(calibrationModalOpen, async (newVal) => {
-    calibrationState.value = await tny.value?.motor.getCalibrationState(props.driverIndex) || MotorCalibrationState.Uncalibrated;
-    enabled.value = await tny.value?.joint.getEnabled(props.driverIndex) || false;
+    calibrationStateFlag.value = (await tny.value?.joint.getCalibrationState(props.jointId))?.flag || JointCalibration_CalibrationStateFlag.UNCALIBRATED;
+    enabled.value = await tny.value?.joint.getEnabled(props.jointId) || false;
 });
 
 let shouldFetchInfos = false;
@@ -146,11 +140,10 @@ async function fetchInfosContinuous() {
     }
 
     try {
-        enabled.value = await tny.value?.joint.getEnabled(props.driverIndex) || false;
-        calibrationState.value = await tny.value?.motor.getCalibrationState(props.driverIndex) || MotorCalibrationState.Uncalibrated;
-        modelAngle.value = Math.round((await tny.value?.joint.getModelAngle(props.driverIndex) ?? 0) * RAD2DEG);
-        feedbackAngle.value = Math.round((await tny.value?.joint.getFeedbackAngle(props.driverIndex) ?? 0) * RAD2DEG);
-        predictedAngle.value = Math.round((await tny.value?.joint.getEstimatedAngle(props.driverIndex) ?? 0) * RAD2DEG);
+        enabled.value = await tny.value?.joint.getEnabled(props.jointId) || false;
+        calibrationStateFlag.value = (await tny.value?.joint.getCalibrationState(props.jointId))?.flag || JointCalibration_CalibrationStateFlag.UNCALIBRATED;
+        targetAngle.value = Math.round((await tny.value?.joint.getTargetAngle(props.jointId) ?? 0) * RAD2DEG);
+        currentAngle.value = Math.round((await tny.value?.joint.getCurrentAngle(props.jointId) ?? 0) * RAD2DEG);
     } catch (err) {
         if ((err as Error).message.toLowerCase().includes('timed out')) {
             // robot is overloaded, wait a bit

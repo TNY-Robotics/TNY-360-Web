@@ -66,9 +66,8 @@ async function updateLoop() {
     if (!modelOpen.value) return;
 
     try {
-        await tny.value?.motor.setDutyCycle(props.driverIndex, motorEnabled.value? sliderValue.value : 0, true);
-        const voltages = await tny.value?.adc.getAllChannels();
-        if (voltages?.[props.readerIndex]) adcVoltages.value.push(voltages?.[props.readerIndex] ?? 0);
+        // await tny.value?.motor.setDutyCycle(props.driverIndex, motorEnabled.value? sliderValue.value : 0, true);
+        // if (voltages?.[props.readerIndex]) adcVoltages.value.push(voltages?.[props.readerIndex] ?? 0);
     } catch (e) {
         console.error('Failed to update motor or ADC values', e);
         await new Promise(resolve => setTimeout(resolve, 500)); // let some time to recover

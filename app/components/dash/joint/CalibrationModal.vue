@@ -48,23 +48,23 @@
                 </div>
                 <div class="flex space-x-4 justify-between w-full items-center">
                     <p> Min. Feedback Voltage (V) </p>
-                    <UInput class="max-w-48" type="number" v-model="manualModalData.calib_data.feedback_min" />
+                    <UInput class="max-w-48" type="number" v-model="manualModalData.calib_data.fb_min" />
                 </div>
                 <div class="flex space-x-4 justify-between w-full items-center">
                     <p> Max. Feedback Voltage (V) </p>
-                    <UInput class="max-w-48" type="number" v-model="manualModalData.calib_data.feedback_max" />
+                    <UInput class="max-w-48" type="number" v-model="manualModalData.calib_data.fb_max" />
                 </div>
                 <div class="flex space-x-4 justify-between w-full items-center">
                     <p> Feedback Noise (V) </p>
-                    <UInput class="max-w-48" type="number" v-model="manualModalData.calib_data.feedback_noise" />
+                    <UInput class="max-w-48" type="number" v-model="manualModalData.calib_data.fb_noise" />
                 </div>
                 <div class="flex space-x-4 justify-between w-full items-center">
                     <p> Feedback Latency (ms) </p>
-                    <UInput class="max-w-48" type="number" v-model="manualModalData.calib_data.feedback_latency_ms" />
+                    <UInput class="max-w-48" type="number" v-model="manualModalData.calib_data.fb_latency_ms" />
                 </div>
                 <div class="flex space-x-4 justify-between w-full items-center">
                     <p> Feedback Inverted </p>
-                    <USwitch v-model="manualModalData.calib_data.feedback_inverted" />
+                    <USwitch v-model="manualModalData.calib_data.fb_inverted" />
                 </div>
                 <div class="flex space-x-4 justify-between w-full items-center">
                     <p> Maximum Speed (range/s) </p>
@@ -105,13 +105,13 @@
 </template>
 
 <script setup lang="ts">
-import { MotorCalibrationState, type MotorCalibrationData } from '@tny-robotics/sdk';
+import { JointCalibration_CalibrationStateFlag, type JointCalibration_CalibrationData } from '@tny-robotics/sdk';
 import { toRaw } from 'vue';
 
 const tny = useTNY360();
 
 const props = defineProps<{
-    index: number,
+    jointId: number,
     name: string
 }>();
 
@@ -150,17 +150,17 @@ watch(automaticModalOpen, (newVal) => { if (newVal) onAutomaticCalibrationModalO
 
 /// MANUAL CALIBRATION MODAL ///
 const manualModalData = reactive({
-    calib_data: undefined as MotorCalibrationData|undefined|null
+    calib_data: undefined as JointCalibration_CalibrationData|undefined|null
 });
 const manualModalSaveLoading = ref(false);
 async function onManualCalibrationModalOpened() {
     manualModalData.calib_data = undefined;
     try {
-        manualModalData.calib_data = await tny.value?.motor.getCalibrationData(props.index);
+        manualModalData.calib_data = await tny.value?.joint.getCalibrationData(props.jointId);
         // little fix for long float values : round to 4 decimals
         for (const key in manualModalData.calib_data) {
-            if (typeof manualModalData.calib_data[key as keyof MotorCalibrationData] === 'number') {
-                (manualModalData.calib_data as any)[key as keyof MotorCalibrationData] = Math.round((manualModalData.calib_data[key as keyof MotorCalibrationData] as number) * 10000) / 10000;
+            if (typeof manualModalData.calib_data[key as keyof JointCalibration_CalibrationData] === 'number') {
+                (manualModalData.calib_data as any)[key as keyof JointCalibration_CalibrationData] = Math.round((manualModalData.calib_data[key as keyof JointCalibration_CalibrationData] as number) * 10000) / 10000;
             }
         }
         console.log("Calibration data : ", toRaw(manualModalData.calib_data));
@@ -177,7 +177,7 @@ async function onManualModalSaveClicked() {
 
     manualModalSaveLoading.value = true;
     try {
-        await tny.value?.motor.setCalibrationData(props.index, toRaw(manualModalData.calib_data), true);
+        await tny.value?.joint.setCalibrationData(props.jointId, toRaw(manualModalData.calib_data));
         console.log("Calibration data saved : ", toRaw(manualModalData.calib_data));
     } catch (err) {
         console.error("Error saving joint calibration data : ", err);
@@ -207,7 +207,7 @@ async function onAutomaticCalibrationModalOpened() {
     autoModalData.description = '';
 
     try {
-        await tny.value?.motor.startCalibration(props.index, true);
+        await tny.value?.joint.startCalibration(props.jointId);
         autoModalCalibPollingInterval = setInterval(() => {
             fetchAutoCalibProgress();
         }, 500);
@@ -216,21 +216,20 @@ async function onAutomaticCalibrationModalOpened() {
     }
 }
 async function fetchAutoCalibProgress() {
-    const progress = await tny.value?.motor.getCalibrationProgress(props.index) || 0;
-    const status = await tny.value?.motor.getCalibrationState(props.index);
+    const { progress, flag: status } = await tny.value?.joint.getCalibrationState(props.jointId) ?? { progress: 0, flag: JointCalibration_CalibrationStateFlag.ERROR };
 
     autoModalData.topMessage = 'Calibrating ...';
     autoModalData.description = 'Joint calibration can take up to 2 minutes.';
     autoModalData.topProgress = `${Math.round(progress*100)}%`;
     if (autoModalProgress.value) autoModalProgress.value.style.width = `${Math.round(progress*100)}%`;
 
-    if (status === MotorCalibrationState.Error) { // error
+    if (status === JointCalibration_CalibrationStateFlag.ERROR) { // error
         autoModalData.topMessage = 'Something went wrong :/';
         autoModalData.description = 'The calibration failed. Please refer to the documentation for troubleshooting.';
         autoModalData.topProgress = '';
     }
     
-    if (status === MotorCalibrationState.Calibrated) { // success !
+    if (status === JointCalibration_CalibrationStateFlag.CALIBRATED) { // success !
         autoModalData.topMessage = 'Calibration complete!';
         autoModalData.description = 'All done!';
         autoModalData.topProgress = '100%';
@@ -242,7 +241,7 @@ async function fetchAutoCalibProgress() {
     }
 }
 async function onAutoModalCancelClicked() {
-    await tny.value?.motor.stopCalibration(props.index);
+    await tny.value?.joint.stopCalibration();
     automaticModalOpen.value = false;
 }
 function onAutoModalDoneClicked() { // already saved at the end, just close

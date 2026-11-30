@@ -7,18 +7,18 @@
 
 <script lang="ts" setup>
 import { useTNY360 } from '~/composables/TNY360';
-import type { LogLine } from '@tny-robotics/sdk';
+import type { Log_LineInfo } from '@tny-robotics/sdk';
 
 const tny = useTNY360();
 
-const logs = ref<LogLine[]>([]);
+const logs = ref<Log_LineInfo[]>([]);
 let shouldPullLogs = false;
 let stickToBottom = true;
 let clearLogTimestamp = -1;
 
 defineExpose({
     clear() {
-        clearLogTimestamp = logs.value.length > 0 ? logs.value[logs.value.length - 1]?.timestamp_ms ?? 0 : 0;
+        clearLogTimestamp = logs.value.length > 0 ? logs.value[logs.value.length - 1]?.timestampMs ?? 0 : 0;
         logs.value = [];
         stickToBottom = true;
     },
@@ -75,8 +75,8 @@ function getLogLevelText(level: number): string {
     }
 }
 
-function formatLogLine(line: LogLine): string {
-    const timestamp = formatTimestamp(line.timestamp_ms);
+function formatLogLine(line: Log_LineInfo): string {
+    const timestamp = formatTimestamp(line.timestampMs);
     const level = getLogLevelText(line.level);
     const tag = line.tag;
     const message = line.message;
@@ -108,15 +108,15 @@ async function pullLogs() {
         try {
             const logLine = await tny.value?.system.getLogLine(logIndex);
             // check if we already have this log line
-            if (logLine && !logs.value.some(line => line.timestamp_ms === logLine.timestamp_ms && line.message === logLine.message)) {
-                if (clearLogTimestamp !== -1 && logLine.timestamp_ms <= clearLogTimestamp) {
+            if (logLine && !logs.value.some(line => line.timestampMs === logLine.timestampMs && line.message === logLine.message)) {
+                if (clearLogTimestamp !== -1 && logLine.timestampMs <= clearLogTimestamp) {
                     // this log line is from before the last clear, we can ignore it
                     logIndex++;
                     continue;
                 }
                 // we don't have this log line, add it to the logs and continue pulling
                 // first find its index using timestamp
-                const index = logs.value.findIndex(line => line.timestamp_ms >= logLine.timestamp_ms);
+                const index = logs.value.findIndex(line => line.timestampMs >= logLine.timestampMs);
                 if (index === -1) {
                     logs.value.push(logLine);
                 } else {

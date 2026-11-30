@@ -12,7 +12,7 @@
         <UButton class="absolute top-4 left-4" variant="ghost" color="neutral" @click="goBack" icon="lucide:arrow-left" />
 
         <!-- SETTINGS BUTTON -->
-        <UButton class="absolute top-4 right-4" variant="ghost" color="neutral" @click="showSettingsPanel" icon="lucide:settings" />
+        <!-- <UButton class="absolute top-4 right-4" variant="ghost" color="neutral" @click="showSettingsPanel" icon="lucide:settings" /> -->
 
         <!-- TOP STATUS BAR -->
         <div class="absolute top-2 right-0 left-0 h-fit flex justify-center items-center pointer-events-none">
@@ -22,21 +22,18 @@
         </div>
 
         <!-- SETTINGS PANEL -->
-        <div ref="settingsPanel" class="absolute right-0 top-0 h-full w-fit p-2 transition-all z-50" style="transform: translateX(100%);">
+        <!-- <div ref="settingsPanel" class="absolute right-0 top-0 h-full w-fit p-2 transition-all z-50" style="transform: translateX(100%);">
             <div class="bg-slate-800 rounded-lg p-2 border-2 border-slate-700 min-h-full space-y-8">
-                <!-- CLOSE BUTTON -->
                 <UButton class="absolute top-4 right-4" variant="ghost" color="neutral" @click="hideSettingsPanel" icon="lucide:x" />
 
                 <h3 class="pr-16"> Settings </h3>
                 <div class="space-y-4">
-                    <!-- Gait type -->
                     <div class="space-y-2">
                         <h4 class="text-sm"> Gait Type </h4>
                         <div class="flex space-x-2">
                             <USelect class="min-w-48" :items="gaitTypes" v-model="gaitConfig.type" @change="onConfigModified" />
                         </div>
                     </div>
-                    <!-- Gait frequency -->
                     <div class="space-y-2">
                         <h4 class="text-sm"> Gait Frequency (Hz) </h4>
                         <div class="flex space-x-2">
@@ -44,7 +41,6 @@
                             <p class="text-sm w-12 text-right px-1 py-0.5 bg-slate-900 rounded-sm"> {{ gaitConfig.frequency.toFixed(1) }} </p>
                         </div>
                     </div>
-                    <!-- Gait duty factor -->
                     <div class="space-y-2">
                         <h4 class="text-sm"> Gait Duty Factor </h4>
                         <div class="flex space-x-2">
@@ -52,7 +48,6 @@
                             <p class="text-sm w-12 text-right px-1 py-0.5 bg-slate-900 rounded-sm"> {{ gaitConfig.dutyFactor.toFixed(1) }} </p>
                         </div>
                     </div>
-                    <!-- Gait step height -->
                     <div class="space-y-2">
                         <h4 class="text-sm"> Gait Step Height </h4>
                         <div class="flex space-x-2">
@@ -62,7 +57,7 @@
                     </div>
                 </div>
             </div>
-        </div>
+        </div> -->
 
         <!-- LEFT JOYSTICK : MOVE X, Y -->
         <TeleopJoystick class="absolute bottom-0 left-0 w-64 h-64" v-model="joyLeft" />
@@ -72,8 +67,7 @@
 </template>
 
 <script lang="ts" setup>
-import type { SelectItem } from '@nuxt/ui';
-import { GaitType } from '@tny-robotics/sdk';
+// import type { SelectItem } from '@nuxt/ui';
 
 const router = useRouter();
 
@@ -111,42 +105,32 @@ function goBack() {
 let shouldSendCommands = false;
 async function sendCommandsContinuous() {
     try {
-        await tny.value?.body.setVelocity(-joyLeft.value.y*0.45, -joyLeft.value.x*0.45, -joyRight.value.x*2.8, false);
+        await tny.value?.body.setTargetVelocity({x: -joyLeft.value.y*0.4, y: -joyLeft.value.x*0.4, z: -joyRight.value.x*1.0});
     } catch (err) { await new Promise((resolve) => setTimeout(resolve, 1000)); }
     if (shouldSendCommands) setTimeout(sendCommandsContinuous, 50);
 }
 
 async function enableRobot() {
     try {
-        const enabledFlag = await tny.value?.body.getEnabled();
-        if (enabledFlag === undefined) throw new Error('Failed to get enabled flag');
-        if (((enabledFlag as number) & 0b111111111111) <= 0)
-        {
-            const time = await tny.value?.body.enableSmooth();
-            if (!time) throw new Error('Failed to run smooth enable');
-            await new Promise((resolve) => setTimeout(resolve, time * 1000));
-        }
+        const time = await tny.value?.body.enableSmooth();
+        if (!time) return;
+        await new Promise((resolve) => setTimeout(resolve, time * 1000));
     } catch (err) {
-        console.error(err);
+        console.error('Failed to run smooth enable', err);
     }
 }
 
 async function disableRobot() {
     try {
-        const enabledFlag = await tny.value?.body.getEnabled();
-        if (enabledFlag === undefined) throw new Error('Failed to get enabled flag');
-        if (((enabledFlag as number) & 0b111111111111) > 0)
-        {
-            const time = await tny.value?.body.disableSmooth();
-            if (!time) throw new Error('Failed to run smooth disable');
-            await new Promise((resolve) => setTimeout(resolve, time * 1000));
-        }
+        const time = await tny.value?.body.disableSmooth();
+        if (!time) return;
+        await new Promise((resolve) => setTimeout(resolve, time * 1000));
     } catch (err) {
-        console.error(err);
+        console.error('Failed to run smooth disable', err);
     }
 }
 
-
+/*
 const settingsPanel = ref<HTMLElement | null>(null);
 function showSettingsPanel() {
     if (!settingsPanel.value) return;
@@ -193,8 +177,9 @@ async function sendGaitConfig() {
     await tny.value.gait.setStepHeight(gaitConfig.stepHeight, true);
     console.groupEnd();
 } 
+*/
 
-onMounted(() => {
+onMounted(async () => {
     // request fullscreen on page load
     if (document.fullscreenEnabled && !window.location.href.includes('localhost')) {
         document.documentElement.requestFullscreen().catch((err) => {
@@ -215,9 +200,9 @@ onMounted(() => {
         }
     });
 
-    enableRobot();
+    await enableRobot();
 
-    fetchGaitConfig();
+    // fetchGaitConfig();
 
     shouldSendCommands = true;
     sendCommandsContinuous();

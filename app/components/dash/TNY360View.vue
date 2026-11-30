@@ -21,6 +21,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as THREE from 'three';
 import { RAD2DEG } from 'three/src/math/MathUtils';
+import type { Quatf } from '@tny-robotics/sdk';
 
 const toast = useToast();
 
@@ -118,12 +119,12 @@ let shouldFetch = false;
 
 const lastJointAngles = Array(12).fill(0);
 const currentJointAngles = Array(12).fill(0);
-const lastOrientation = { x: 0, y: 0, z: 0 };
-const currentOrientation = { x: 0, y: 0, z: 0 };
+const lastOrientation: Quatf = { x: 0, y: 0, z: 0, w: 1 };
+const currentOrientation: Quatf = { x: 0, y: 0, z: 0, w: 1 };
 
 async function fetchAngleContinuous() {
     try {
-        const angles = await tny.value?.joint.getJointAngles();
+        const angles = await tny.value?.joint.getCurrentAngles();
         if (angles) {
             for (let i = 0; i < angles.length; i++) {
                 lastJointAngles[i] = (angles[i] ?? 0) * RAD2DEG;
@@ -132,11 +133,12 @@ async function fetchAngleContinuous() {
     } catch (err) { console.warn('Could not get joint angles', err); }
 
     try {
-        const orientation = await tny.value?.imu.getOrientation() ?? { x_rad: 0, y_rad: 0, z_rad: 0 };
+        const orientation = await tny.value?.imu.getOrientation() ?? { x: 0, y: 0, z: 0, w: 1 };
         if (model.value) {
-            lastOrientation.x = orientation.x_rad;
-            lastOrientation.y = orientation.y_rad;
-            lastOrientation.z = orientation.z_rad;
+            lastOrientation.x = orientation.x;
+            lastOrientation.y = orientation.y;
+            lastOrientation.z = orientation.z;
+            lastOrientation.w = orientation.w;
         }
     } catch (err) { console.warn('Could not get imu orientation', err); }
 
@@ -165,6 +167,7 @@ onBeforeRender(({ elapsed }) => {
     currentOrientation.x += (lastOrientation.x - currentOrientation.x) * alpha;
     currentOrientation.y += (lastOrientation.y - currentOrientation.y) * alpha;
     currentOrientation.z += (lastOrientation.z - currentOrientation.z) * alpha;
+    currentOrientation.w += (lastOrientation.w - currentOrientation.w) * alpha;
     for (let i = 0; i < lastJointAngles.length; i++) {
         currentJointAngles[i] += (lastJointAngles[i] - currentJointAngles[i]) * alpha;
         const boneStruct = bones.find(b => b.motorIndex === i);
@@ -175,14 +178,7 @@ onBeforeRender(({ elapsed }) => {
 
     // apply to model
     if (model.value) {
-        model.value.scene.quaternion.setFromEuler(
-            new THREE.Euler(
-                currentOrientation.x,
-                currentOrientation.y,
-                currentOrientation.z,
-                'XYZ'
-            )
-        );
+        model.value.scene.quaternion.set(currentOrientation.x, currentOrientation.y, currentOrientation.z, currentOrientation.w);
         for (const boneStruct of bones) {
             const rad = boneStruct.angle * (Math.PI / 180);
             const rotation = (boneStruct.invert ? -rad : rad);

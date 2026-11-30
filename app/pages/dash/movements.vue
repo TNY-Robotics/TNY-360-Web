@@ -61,7 +61,7 @@
             <div class="flex flex-col space-y-2 p-2">
                 <p class="text-lg">Translation speed</p>
                 <div class="flex space-x-4">
-                    <USlider v-model="translation_speed" :min="0.0" :max="0.8" :step="0.05" class="w-lg" />
+                    <USlider v-model="translation_speed" :min="0.0" :max="0.4" :step="0.05" class="w-lg" />
                     <code class="w-12 bg-slate-200 dark:bg-slate-900 text-center px-2 py-0.5 rounded-md font-light">{{ translation_speed }}</code>
                     <p class="whitespace-nowrap">m/s</p>
                 </div>
@@ -69,7 +69,7 @@
             <div class="flex flex-col space-y-2 p-2">
                 <p class="text-lg">Rotation speed</p>
                 <div class="flex space-x-4">
-                    <USlider v-model="rotation_speed" :min="0" :max="180" :step="5" class="w-lg" />
+                    <USlider v-model="rotation_speed" :min="0" :max="90" :step="5" class="w-lg" />
                     <code class="w-12 bg-slate-200 dark:bg-slate-900 text-center px-2 py-0.5 rounded-md font-light">{{ rotation_speed }}</code>
                     <p class="whitespace-nowrap">deg/s</p>
                 </div>
@@ -88,7 +88,7 @@ import { DEG2RAD } from 'three/src/math/MathUtils';
 
 const tny = useTNY360();
 
-const DEFAULT_HEIGHT = 12.5; // cm
+const DEFAULT_HEIGHT = 12; // cm
 
 // body control
 const body = reactive({
@@ -101,14 +101,9 @@ const body = reactive({
 });
 
 watch(body, () => {
-    tny.value?.body.setPosture(
-        body.pos_x / 100, // cm to m
-        body.pos_y / 100, // cm to m
-        body.pos_z / 100, // cm to m
-        body.rot_x * DEG2RAD, // degrees to radians
-        body.rot_y * DEG2RAD, // degrees to radians
-        body.rot_z * DEG2RAD, // degrees to radians
-        true
+    tny.value?.body.setTargetPosture(
+        {x: body.pos_x / 100, y: body.pos_y / 100, z: body.pos_z / 100}, // cm to m
+        {x: body.rot_x * DEG2RAD, y: body.rot_y * DEG2RAD, z: body.rot_z * DEG2RAD}, // degrees to radians
     );
 }, { deep: true });
 
@@ -122,8 +117,8 @@ const keys = {
     pz: false,
     mz: false,
 };
-const translation_speed = ref(0.25); // m/s
-const rotation_speed = ref(80); // deg/s
+const translation_speed = ref(0.3); // m/s
+const rotation_speed = ref(60); // deg/s
 
 onMounted(() => {
     window.addEventListener('keydown', (event) => {
@@ -200,7 +195,7 @@ async function updateMovement() {
     const newVelocity = {x: movement.x, y: movement.y, z: movement.z * DEG2RAD};
     if (newVelocity.x === lastVelocity.x && newVelocity.y === lastVelocity.y && newVelocity.z === lastVelocity.z) return;
     lastVelocity = newVelocity;
-    await tny.value?.body.setVelocity(movement.x, movement.y, movement.z * DEG2RAD, true); // deg/s to rad/s
+    await tny.value?.body.setTargetVelocity({x: newVelocity.x, y: newVelocity.y, z: newVelocity.z * DEG2RAD});
 }
 
 const gamepadList = ref<Gamepad[]>([]);
@@ -251,7 +246,7 @@ async function pollGamepad(gamepad: Gamepad) {
         movement.y = -x * translation_speed.value;
         movement.z = -z * rotation_speed.value;
 
-        try { await tny.value?.body.setVelocity(movement.x, movement.y, movement.z * DEG2RAD, true); }
+        try { await tny.value?.body.setTargetVelocity({x: movement.x, y: movement.y, z: movement.z * DEG2RAD}); }
         catch (err) {}
 
         const dpadUp = gp.buttons[12]?.pressed;
@@ -263,13 +258,9 @@ async function pollGamepad(gamepad: Gamepad) {
         const bodyAngleY = ((dpadUp ? 1 : 0) + (dpadDown ? -1 : 0)) * bodyAngle;
         const bodyAngleX = ((dpadLeft ? -1 : 0) + (dpadRight ? 1 : 0)) * bodyAngle;
         try {
-            await tny.value?.body.setPosture(
-                body.pos_x / 100,
-                body.pos_y / 100,
-                body.pos_z / 100,
-                bodyAngleX * DEG2RAD,
-                bodyAngleY * DEG2RAD,
-                0,
+            await tny.value?.body.setTargetPosture(
+                {x: body.pos_x / 100, y: body.pos_y / 100, z: body.pos_z / 100}, // cm to m
+                {x: bodyAngleX * DEG2RAD, y: bodyAngleY * DEG2RAD, z: 0}, // degrees to radians
             );
         } catch (err) {}
     }

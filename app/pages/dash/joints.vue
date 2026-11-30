@@ -5,8 +5,8 @@
                 <h2 class="font-bold text-xl"> {{ leg.name }} </h2>
             </div>
             <div class="flex flex-col lg:flex-row justify-evenly">
-                <div v-for="joint in leg.joints" :key="joint.driverIndex" class="p-4">
-                    <DashJointControlBox :driverIndex="joint.driverIndex" :readerIndex="joint.readerIndex" :name="joint.name" :range="joint.range" :shouldUpdate="shouldUpdate" v-model:blockUpdates="joint.blockUpdates" />
+                <div v-for="joint in leg.joints" :key="joint.id" class="p-4">
+                    <DashJointControlBox :jointId="joint.id" :name="joint.name" :range="joint.range" :shouldUpdate="shouldUpdate" v-model:blockUpdates="joint.blockUpdates" />
                 </div>
             </div>
         </div>
@@ -20,38 +20,39 @@ const joints = reactive([
         index: 0,
         name: 'Front Left Leg',
         joints: [
-            { driverIndex: 0, readerIndex: 0, name: 'Hip Roll', range: [-45, 45], blockUpdates: false },
-            { driverIndex: 1, readerIndex: 1, name: 'Hip Pitch', range: [-135, 45], blockUpdates: false },
-            { driverIndex: 2, readerIndex: 2, name: 'Knee Pitch', range: [0, 155], blockUpdates: false },
+            { id: 0, name: 'Hip Roll', range: [-45, 45], blockUpdates: false },
+            { id: 1, name: 'Hip Pitch', range: [-135, 45], blockUpdates: false },
+            { id: 2, name: 'Knee Pitch', range: [0, 150], blockUpdates: false },
         ],
     },
     {
         index: 1,
         name: 'Back Left Leg',
         joints: [
-            { driverIndex: 3, readerIndex: 4, name: 'Hip Roll', range: [-45, 45], blockUpdates: false },
-            { driverIndex: 4, readerIndex: 5, name: 'Hip Pitch', range: [-135, 45], blockUpdates: false },
-            { driverIndex: 5, readerIndex: 6, name: 'Knee Pitch', range: [0, 155], blockUpdates: false },
+            { id: 3, name: 'Hip Roll', range: [-45, 45], blockUpdates: false },
+            { id: 4, name: 'Hip Pitch', range: [-135, 45], blockUpdates: false },
+            { id: 5, name: 'Knee Pitch', range: [0, 150], blockUpdates: false },
         ],
     },
     {
         index: 2,
         name: 'Back Right Leg',
         joints: [
-            { driverIndex: 6, readerIndex: 8, name: 'Hip Roll', range: [-45, 45], blockUpdates: false },
-            { driverIndex: 7, readerIndex: 9, name: 'Hip Pitch', range: [-135, 45], blockUpdates: false },
-            { driverIndex: 8, readerIndex: 10, name: 'Knee Pitch', range: [0, 155], blockUpdates: false },
+            { id: 6, name: 'Hip Roll', range: [-45, 45], blockUpdates: false },
+            { id: 7, name: 'Hip Pitch', range: [-135, 45], blockUpdates: false },
+            { id: 8, name: 'Knee Pitch', range: [0, 150], blockUpdates: false },
         ],
     },
     {
         index: 3,
         name: 'Front Right Leg',
         joints: [
-            { driverIndex: 9, readerIndex: 12, name: 'Hip Roll', range: [-45, 45], blockUpdates: false },
-            { driverIndex: 10, readerIndex: 13, name: 'Hip Pitch', range: [-135, 45], blockUpdates: false },
-            { driverIndex: 11, readerIndex: 14, name: 'Knee Pitch', range: [0, 155], blockUpdates: false },
+            { id: 9, name: 'Hip Roll', range: [-45, 45], blockUpdates: false },
+            { id: 10, name: 'Hip Pitch', range: [-135, 45], blockUpdates: false },
+            { id: 11, name: 'Knee Pitch', range: [0, 150], blockUpdates: false },
         ],
     },
+    // TODO : Ears
 ]);
 
 watch(joints, () => {

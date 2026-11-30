@@ -2,7 +2,7 @@
     <div class="flex flex-col space-y-8 min-h-dvh min-w-full max-w-full max-h-dvh w-full h-dvh overflow-hidden p-4 lg:p-8">
         <div class="show-up space-y-2">
             <p class="text-center show-up text-4xl font-bold"> Calibration </p>
-            <p class="text-center show-up text-lg text-gray-600 dark:text-gray-300"> Calibrate your TNY-360 for optimal performance. </p>
+            <p class="text-center show-up text-lg text-gray-600 dark:text-gray-300"> Calibrate your TNY-360 to get perfect movements. </p>
         </div>
         <div class="show-up delay-200 flex justify-center items-center w-full">
             <UButton class="w-fit" size="xl" variant="subtle" @click="startCalibration" label="Start Calibration" icon="lucide:play" :loading="startCalibrationButtonLoading" />
@@ -54,27 +54,27 @@
 </template>
 
 <script lang="ts" setup>
-import { JointId, MotorCalibrationState, MotorId } from '@tny-robotics/sdk';
+import { JointCalibration_CalibrationStateFlag } from '@tny-robotics/sdk';
 import { DEG2RAD } from 'three/src/math/MathUtils';
 
 const robot = useTNY360();
 
-type DiagState = 'todo' | 'loading' | 'failed' | 'success';
+type DiagState = 'todo' | 'loading' | 'failed' | 'success' | 'unavailable';
 type CalibStep = {
     id: string;
     title: string;
     state: DiagState;
     steps: {id: string, title: string}[];
     error: {code?: string, id?: number};
-    jointId: JointId;
+    jointId: number;
     fn_setup: () => Promise<void>;
     fn_start: () => Promise<void>;
     fn_progress: () => Promise<number>;
-    fn_check: () => Promise<MotorCalibrationState>;
+    fn_check: () => Promise<JointCalibration_CalibrationStateFlag|null>;
     fn_end: () => Promise<void>;
 };
 
-const createCalibStep = (id: string, title: string, jointId: JointId, startAngles: (number|undefined)[] = [], endAngles: (number|undefined)[] = []) => {
+const createCalibStep = (id: string, title: string, jointId: number, startAngles: (number|undefined)[] = [], endAngles: (number|undefined)[] = []) => {
     return {
         id,
         title,
@@ -87,19 +87,20 @@ const createCalibStep = (id: string, title: string, jointId: JointId, startAngle
             for (let i = 0; i < startAngles.length; i++) {
                 const angle = startAngles[i];
                 if (angle !== undefined) {
-                    await robot.value?.joint.setEnabled(i, true, true);
-                    await robot.value?.joint.setAngle(i, angle * DEG2RAD, true);
-                    // disable after a bit (to let enough time to reach the angle)
-                    setTimeout(async () => await robot.value?.joint.setEnabled(i, false, true), 1000);
+                    // FIXME : When Joint Control becomes available, un-comment below line
+                    
+                    // await robot.value?.joint.setEnabled(i, true);
+                    // await robot.value?.joint.setTargetAngle(i, angle * DEG2RAD);
+                    // setTimeout(async () => await robot.value?.joint.setEnabled(i, false), 1000);
                 }
             }
         },
         fn_start: async () => {
-            await robot.value?.motor.startCalibration((jointId as unknown) as MotorId, true);
+            await robot.value?.joint.startCalibration(jointId);
         },
         fn_progress: async () => {
             try {
-                const progress = await robot.value?.motor.getCalibrationProgress((jointId as unknown) as MotorId);
+                const progress = (await robot.value?.joint.getCalibrationState(jointId))?.progress ?? 0;
                 if (progress === undefined) throw new Error(`Calibration progress for joint ${jointId} is undefined`);
                 return progress;
             } catch (error) {
@@ -109,9 +110,15 @@ const createCalibStep = (id: string, title: string, jointId: JointId, startAngle
         },
         fn_check: async () => {
             try {
-                const calibState = await robot.value?.motor.getCalibrationState((jointId as unknown) as MotorId);
-                if (calibState === undefined) throw new Error(`Calibration state for joint ${jointId} is undefined`);
-                return calibState;
+                const config = await robot.value?.joint.getConfig(jointId);
+                if (!config) throw new Error(`Failed to get joint config for joint ${jointId}`);
+                if (!config.has_mechanical_stops) {
+                    return null; // no calibration needed
+                }
+
+                const calibStateFlag = (await robot.value?.joint.getCalibrationState(jointId))?.flag ?? JointCalibration_CalibrationStateFlag.ERROR;
+                if (calibStateFlag === undefined) throw new Error(`Calibration state for joint ${jointId} is undefined`);
+                return calibStateFlag;
             } catch (error) {
                 console.error(`Error checking calibration state for joint ${jointId}:`, error);
                 throw error;
@@ -122,10 +129,11 @@ const createCalibStep = (id: string, title: string, jointId: JointId, startAngle
             for (let i = 0; i < startAngles.length; i++) {
                 const angle = startAngles[i];
                 if (angle !== undefined) {
-                    await robot.value?.joint.setEnabled(i, true, true);
-                    await robot.value?.joint.setAngle(i, angle * DEG2RAD, true);
-                    // disable after a bit (to let enough time to reach the angle)
-                    setTimeout(async () => await robot.value?.joint.setEnabled(i, false, true), 1000);
+                    // FIXME : When Joint Control becomes available, un-comment below lines
+                    
+                    // await robot.value?.joint.setEnabled(i, true);
+                    // await robot.value?.joint.setTargetAngle(i, angle * DEG2RAD);
+                    // setTimeout(async () => await robot.value?.joint.setEnabled(i, false), 1000);
                 }
             }
         }
@@ -133,51 +141,59 @@ const createCalibStep = (id: string, title: string, jointId: JointId, startAngle
 };
 
 const calibSteps = ref([
-    createCalibStep('fl-hr', 'Front Left Hip Roll', JointId.FrontLeftHipRoll,
+    createCalibStep('fl-hr', 'Front Left Hip Roll', 0,
         [0, 40, 120, 0, -90, 120, 0, -90, 120, 0, -90, 120, 45, 45],
         [0, 40, 120, 0, -90, 120, 0, -90, 120, 0, -90, 120, 45, 45]
     ),
-    createCalibStep('fl-hp', 'Front Left Hip Pitch', JointId.FrontLeftHipPitch,
+    createCalibStep('fl-hp', 'Front Left Hip Pitch', 1,
         [0, -90, 120, 0, -90, 120, 0, -90, 120, 0, -90, 120],
         [0, -90, 120, 0, -90, 120, 0, -90, 120, 0, -90, 120]
     ),
-    createCalibStep('fl-kp', 'Front Left Knee Pitch', JointId.FrontLeftKneePitch,
+    createCalibStep('fl-kp', 'Front Left Knee Pitch', 2,
         [0, -45, 120, 0, -90, 120, 0, -90, 120, 0, -90, 120],
         [0, -45, 120, 0, -90, 120, 0, -90, 120, 0, -90, 120]
     ),
-    createCalibStep('bl-hr', 'Back Left Hip Roll', JointId.BackLeftHipRoll,
+    createCalibStep('bl-hr', 'Back Left Hip Roll', 3,
         [0, 45, 120, 0, -130, 120, 0, -90, 120, 0, 45, 120],
         [0, 45, 120, 0, -130, 120, 0, -90, 120, 0, 45, 120]
     ),
-    createCalibStep('bl-hp', 'Back Left Hip Pitch', JointId.BackLeftHipPitch,
+    createCalibStep('bl-hp', 'Back Left Hip Pitch', 4,
         [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, 45, 120],
         [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, 45, 120]
     ),
-    createCalibStep('bl-kp', 'Back Left Knee Pitch', JointId.BackLeftKneePitch,
+    createCalibStep('bl-kp', 'Back Left Knee Pitch', 5,
         [0, 45, 120, 0, -45, 120, 0, -90, 120, 0, 45, 120],
         [0, 45, 120, 0, -45, 120, 0, -90, 120, 0, 45, 120]
     ),
-    createCalibStep('br-hr', 'Back Right Hip Roll', JointId.BackRightHipRoll,
+    createCalibStep('br-hr', 'Back Right Hip Roll', 6,
         [0, 45, 120, 0, -90, 120, 0, -130, 120, 0, 45, 120],
         [0, 45, 120, 0, -90, 120, 0, -130, 120, 0, 45, 120]
     ),
-    createCalibStep('br-hp', 'Back Right Hip Pitch', JointId.BackRightHipPitch,
+    createCalibStep('br-hp', 'Back Right Hip Pitch', 7,
         [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, 45, 120],
         [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, 45, 120]
     ),
-    createCalibStep('br-kp', 'Back Right Knee Pitch', JointId.BackRightKneePitch,
+    createCalibStep('br-kp', 'Back Right Knee Pitch', 8,
         [0, 45, 120, 0, -90, 120, 0, -45, 120, 0, 45, 120],
         [0, 45, 120, 0, -90, 120, 0, -45, 120, 0, 45, 120]
     ),
-    createCalibStep('fr-hr', 'Front Right Hip Roll', JointId.FrontRightHipRoll,
+    createCalibStep('fr-hr', 'Front Right Hip Roll', 9,
         [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, 40, 120],
         [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, 40, 120]
     ),
-    createCalibStep('fr-hp', 'Front Right Hip Pitch', JointId.FrontRightHipPitch,
+    createCalibStep('fr-hp', 'Front Right Hip Pitch', 10,
         [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, -90, 120],
         [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, -90, 120]
     ),
-    createCalibStep('fr-kp', 'Front Right Knee Pitch', JointId.FrontRightKneePitch,
+    createCalibStep('fr-kp', 'Front Right Knee Pitch', 11,
+        [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, -45, 120],
+        [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, -45, 120]
+    ),
+    createCalibStep('ear-l', 'Left Ear', 11,
+        [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, -90, 120],
+        [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, -90, 120]
+    ),
+    createCalibStep('ear-r', 'Right Ear', 12,
         [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, -45, 120],
         [0, 45, 120, 0, -90, 120, 0, -90, 120, 0, -45, 120]
     ),
@@ -219,6 +235,59 @@ class CalibrationError extends Error {
     }
 }
 
+async function followStepProgress(step: CalibStep) {
+    // loop while calibration is in progress
+    let finished = false;
+    let progress = 0;
+    step.steps.push({id: 'progress', title: 'Progresss: 0%'});
+    focusStep(step.id);
+
+    while (!finished) {
+        try {
+            progress = await step.fn_progress();
+        } catch (error: any) {
+            if (error.message?.toLowerCase().includes('timed out')) {
+                console.warn(`Timeout while getting progress for step ${step.id}, retrying...`);
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+                continue;
+            }
+            console.error(`Error getting progress for step ${step.id}:`, error);
+            step.state = 'failed';
+            step.error.code = error?.code ?? 'UNKNOWN_ERROR';
+            step.error.id = error?.id ?? undefined;
+            step.steps.push({id: 'failed', title: error?.message ?? 'Calibration failed!'});
+            focusStep(step.id);
+            return;
+        }
+        const progressStep = step.steps.find(s => s.id === 'progress');
+        if (progressStep) progressStep.title = `Progress: ${Math.round(progress * 100)}%`;
+        else console.warn(`Progress step not found for step ${step.id}`);
+        const calibState = await step.fn_check();
+        if (calibState === JointCalibration_CalibrationStateFlag.CALIBRATING) finished = false;
+        else if (calibState === JointCalibration_CalibrationStateFlag.CALIBRATED) finished = true;
+        else if (calibState === null) {
+            step.state = 'unavailable';
+            finished = true;
+        }
+        else {
+            const lastErrorEvent = await robot.value?.error.getErrorEventByIndex(0);
+            if (!lastErrorEvent) throw new CalibrationError(-1, -1);
+            throw new CalibrationError(lastErrorEvent.code, lastErrorEvent.eventId);
+        }
+    }
+
+    // now clean up for the next step
+    step.steps.push({id: 'end', title: 'Finishing ...'});
+    focusStep(step.id);
+    await step.fn_end();
+
+    step.steps.push({id: 'done', title: 'Done'});
+    focusStep(step.id);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    step.state = 'success';
+    await new Promise((resolve) => setTimeout(resolve, 100));
+}
+
 const stepsContainer = ref<HTMLElement | null>(null);
 const startCalibrationButtonLoading = ref(false);
 async function startCalibration() {
@@ -252,29 +321,8 @@ async function startCalibration() {
             focusStep(step.id);
             await step.fn_start();
 
-            // loop while calibration is in progress
-            let finished = false;
-            step.steps.push({id: 'progress', title: 'Progresss: 0%'});
-            focusStep(step.id);
-            while (!finished) {
-                const progress = await step.fn_progress();
-                const progressStep = step.steps.find(s => s.id === 'progress');
-                if (progressStep) progressStep.title = `Progress: ${Math.round(progress * 100)}%`;
-                else console.warn(`Progress step not found for step ${step.id}`);
-                const calibState = await step.fn_check();
-                if (calibState === MotorCalibrationState.Calibrating) finished = false;
-                else if (calibState === MotorCalibrationState.Calibrated) finished = true;
-                else {
-                    const lastErrorEvent = await robot.value?.error.getErrorEventByIndex(0);
-                    if (!lastErrorEvent) throw new CalibrationError(-1, -1);
-                    throw new CalibrationError(lastErrorEvent.fullCode, lastErrorEvent.eventId);
-                }
-            }
-
-            // now clean up for the next step
-            step.steps.push({id: 'end', title: 'Finishing ...'});
-            focusStep(step.id);
-            await step.fn_end();
+            // follow the progress of the calibration
+            await followStepProgress(step);
         } catch (error: any) {
             step.state = 'failed';
             step.error.code = error?.code ?? 'UNKNOWN_ERROR';
@@ -285,12 +333,6 @@ async function startCalibration() {
             startCalibrationButtonLoading.value = false;
             return;
         }
-
-        step.steps.push({id: 'done', title: 'Done'});
-        focusStep(step.id);
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        step.state = 'success';
-        await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
     startCalibrationButtonLoading.value = false;
@@ -323,8 +365,6 @@ async function onCalibrationFinished() {
     const rect = stepsContainer.value.getBoundingClientRect();
     stepsContainer.value.style.maxHeight = `${rect.height}px`;
     stepsSuccess.value.style.maxHeight = `0px`;
-    
-    await robot.value?.diagnostic.setDiagnosticMode(false);
 
     stepsContainer.value.style.maxHeight = `0px`;
     const rect2 = stepsSuccess.value.firstElementChild?.getBoundingClientRect();
@@ -348,10 +388,21 @@ async function checkCalibrationStates() {
     console.log('Checking calibration states...');
     for (let step of calibSteps.value) {
         const calibState = await step.fn_check();
-        if (calibState === MotorCalibrationState.Calibrated) {
+        if (calibState === null) {
+            step.state = 'unavailable';
+        } else if (calibState === JointCalibration_CalibrationStateFlag.CALIBRATED) {
             step.state = 'success';
+        } else if (calibState === JointCalibration_CalibrationStateFlag.CALIBRATING) {
+            step.state = 'loading';
+            followStepProgress(step).catch((error) => {
+                console.error(`Error following progress for step ${step.id}:`, error);
+            });
+
+        } else {
+            step.state = 'todo';
         }
     }
+    console.log('Calibration states checked.');
 }
 
 watch(robot, async (tny) => {
@@ -365,7 +416,6 @@ watch(robot, async (tny) => {
 onMounted(async () => {
     if (robot.value) await checkCalibrationStates();
 });
-
 </script>
 
 <style></style>
