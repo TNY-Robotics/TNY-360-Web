@@ -25,11 +25,14 @@ const wifiConnectBtnLoading = ref(false);
 async function onConnect() {
     wifiConnectBtnLoading.value = true;
     try {
-        await tny.value?.wifi.connectToAP(ssid.value, password.value);
+        await tny.value?.wifi.ConnectToAP(ssid.value, password.value);
     } catch (err) {
         console.error('Failed to connect to Wi-Fi:', err);
     }
     wifiConnectBtnLoading.value = false;
+    const res = window.close();
+    console.warn('Failed to close the window');
+    window.location.reload();
 }
 
 </script>
